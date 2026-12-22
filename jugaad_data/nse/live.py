@@ -2,6 +2,7 @@
     Implements live data fetch functionality
 """
 from datetime import datetime
+from lxml import etree
 from requests import Session
 from ..util import live_cache
 
@@ -36,7 +37,8 @@ class NSELive:
             "event_calendar": "/event-calendar",
             "corporate_share_holdings": "/corporate-share-holdings-master",
             "integrated_filing": "/integrated-filing-results",
-            "annual_reports": "/annual-reports"
+            "annual_reports": "/annual-reports",
+            "insider_trading": "/corporates-pit-gg"
     }
     
     def __init__(self):
@@ -628,3 +630,88 @@ class NSELive:
         r = self.s.get(url, headers={"Host": host}, timeout=30)
         r.raise_for_status()
         return r.text
+
+    def insider_trading(self, segment="equities", from_date=None, to_date=None, symbol=None):
+        """Insider trading disclosures under SEBI's PIT regulations, newest first
+        (https://www.nseindia.in/companies-listing/corporate-filings-insider-trading)
+
+        Each record describes one filing, not the trades in it. Pass a record to
+        ``insider_trades()`` for the trades: who, buy/sell/pledge, how many, value.
+
+        Args:
+            segment:   "equities" (default) or "sme"
+            from_date: datetime.date - broadcast date filter (requires to_date)
+            to_date:   datetime.date - broadcast date filter (requires from_date)
+            symbol:    Stock symbol e.g. 'SASKEN' (optional)
+
+        Returns:
+            Dict with key data: list of raw NSE records with keys symbol,
+            companyName, appId, prevAppId, regulation, typeOfSubmission
+            ('Original' or 'Revision'), revisionRemark, broadcastDateTime,
+            exchdisstime, xmlFileName (XBRL URL), ixbrl (HTML URL), etc.
+
+        Behaviour observed against live NSE:
+        - Filings start on 03-May-2026; earlier ranges return an empty list.
+        - The list is not paged. Without dates every filing since then is
+          returned (over 4,000 for equities by Dec 2026).
+        """
+        payload = {"index": segment}
+
+        if from_date and to_date:
+            payload["from_date"] = from_date.strftime("%d-%m-%Y")
+            payload["to_date"] = to_date.strftime("%d-%m-%Y")
+        elif from_date or to_date:
+            raise ValueError("Please provide both from_date and to_date")
+        if symbol:
+            payload["symbol"] = symbol
+        return self.get("insider_trading", payload)
+
+    def insider_trading_xml(self, entry):
+        """Download the raw XBRL document for one insider trading filing.
+
+        Args:
+            entry: Either a record from ``insider_trading()`` (a dict containing
+                an ``xmlFileName`` URL) or the URL itself as a string.
+
+        Returns:
+            str: Raw XML text of the filing.
+        """
+        url = entry if isinstance(entry, str) else entry.get("xmlFileName")
+        if not url:
+            raise ValueError("Insider trading entry does not contain an 'xmlFileName' URL")
+        host = url.split("://", 1)[-1].split("/", 1)[0]
+        r = self.s.get(url, headers={"Host": host}, timeout=30)
+        r.raise_for_status()
+        # NSE sends no charset, so r.text would have to guess; the files are UTF-8.
+        return r.content.decode("utf-8")
+
+    def insider_trades(self, entry):
+        """Fetch the individual trades disclosed in one insider trading filing.
+
+        Args:
+            entry: Either a record from ``insider_trading()`` or its
+                ``xmlFileName`` URL as a string.
+
+        Returns:
+            List of dicts, one per trade, keyed by the filing's own XBRL element
+            names, e.g. NameOfThePerson, CategoryOfPerson, TypeOfInstrument,
+            SecuritiesAcquiredOrDisposedTransactionType ('Buy', 'Sell',
+            'Pledge', ...), SecuritiesAcquiredOrDisposedNumberOfSecurity,
+            SecuritiesAcquiredOrDisposedValueOfSecurity, ModeOfAcquisitionOrDisposal.
+            Values are strings exactly as filed, or None when blank. Companies
+            type these by hand, so expect occasional wrong dates or percentages.
+        """
+        parser = etree.XMLParser(resolve_entities=False, no_network=True)
+        root = etree.fromstring(self.insider_trading_xml(entry).encode("utf-8"), parser)
+
+        # Each trade has its own XBRL context: Disclosure1, Disclosure2, ...
+        prefix = "Disclosure"
+        trades = {}
+        for fact in root.iterchildren(etree.Element):
+            context = fact.get("contextRef", "")
+            number = context[len(prefix):]
+            if not (context.startswith(prefix) and number.isdigit()):
+                continue
+            value = (fact.text or "").strip() or None
+            trades.setdefault(int(number), {})[etree.QName(fact).localname] = value
+        return [trades[number] for number in sorted(trades)]

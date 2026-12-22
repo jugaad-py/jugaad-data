@@ -618,6 +618,32 @@ xml = n.shareholding_pattern_xml(entry)  # or pass entry["xbrl"] URL directly
 
 The filings are raw NSE records (`symbol`, `isin`, `name`, `date`, `broadcastDate`, `submissionDate`, `pr_and_prgrp`, `public_val`, `xbrl`, ...). `shareholding_pattern_xml()` returns the raw XML text; parse it with `jugaad-xbrl`.
 
+## Insider Trading
+
+```python
+from datetime import date
+
+# Filings by broadcast date, optionally for one symbol
+filings = n.insider_trading(
+    from_date=date(2026, 12, 1),
+    to_date=date(2026, 12, 18),
+    symbol="SASKEN"
+)["data"]
+filings = n.insider_trading(segment="sme")["data"]  # SME segment
+
+# The trades inside one filing
+for trade in n.insider_trades(filings[0]):
+    print(trade["NameOfThePerson"],
+          trade["SecuritiesAcquiredOrDisposedTransactionType"],   # 'Buy', 'Sell', 'Pledge', ...
+          trade["SecuritiesAcquiredOrDisposedNumberOfSecurity"],
+          trade["SecuritiesAcquiredOrDisposedValueOfSecurity"])
+
+# Or download the raw XBRL document
+xml = n.insider_trading_xml(filings[0])
+```
+
+The filings are raw NSE records (`symbol`, `companyName`, `appId`, `regulation`, `typeOfSubmission`, `broadcastDateTime`, `xmlFileName`, ...). Trades are keyed by the filing's own XBRL element names, with values as strings exactly as filed. NSE returns filings from 03-May-2026 onwards.
+
 ## Corporate Announcements
 
 ### Get Announcements
