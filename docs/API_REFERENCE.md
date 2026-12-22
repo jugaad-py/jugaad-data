@@ -347,6 +347,24 @@ Get Integrated Filing - Governance filings. Rarely used. Shortcut for `corporate
 
 **Returns:** same structure as `integrated_filing_financials`; `audited` and `consolidated` are `None`, `type_Sub` is e.g. `'New'`.
 
+#### `insider_trading(segment="equities", from_date=None, to_date=None, symbol=None)`
+Get insider trading (SEBI PIT) filings, newest first. Filings start on 03-May-2026.
+
+**Parameters:**
+- `segment` (str): `"equities"` (default) or `"sme"`
+- `from_date`, `to_date` (date, optional): broadcast date range; give both or neither
+- `symbol` (str, optional): stock symbol
+
+**Returns:** dict with `data`, a list of raw NSE records (`symbol`, `companyName`, `appId`, `regulation`, `typeOfSubmission`, `broadcastDateTime`, `xmlFileName`, ...)
+
+#### `insider_trades(entry)`
+Get the trades inside one filing. `entry` is a record from `insider_trading()` or its `xmlFileName` URL.
+
+**Returns:** list of dicts, one per trade, keyed by XBRL element name (`NameOfThePerson`, `SecuritiesAcquiredOrDisposedTransactionType`, ...). Values are strings as filed, or `None`.
+
+#### `insider_trading_xml(entry)`
+Download the raw XBRL document for one filing. Takes the same `entry` as `insider_trades()`.
+
 ---
 
 ## NSE Historical Data Module
