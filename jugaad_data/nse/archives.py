@@ -12,6 +12,23 @@ import pprint
 import json
 
 
+def _served_bhavcopy_dates(text):
+    """The distinct DATE1 values in a full bhavcopy, so a stale file can be spotted.
+
+    NSE answers a holiday with the previous trading day's file and a 200 OK, so the
+    date inside the file is the only way to tell what was really served.
+    """
+    rows = csv.reader(io.StringIO(text))
+    header = next(rows, None)
+    if not header:
+        return set()
+    columns = [name.strip() for name in header]
+    if "DATE1" not in columns:
+        return set()
+    at = columns.index("DATE1")
+    return {row[at].strip() for row in rows if len(row) > at and row[at].strip()}
+
+
 class NSEDailyReports:
     """Handles NSE Daily Reports API (available from Jul 8, 2024 onwards)
     
@@ -368,7 +385,16 @@ class NSEArchives:
                                                       not available for given
                                                       date (2019 and prior
                                                       dates)""") 
-        return r.text
+        text = r.text
+        wanted = dt.strftime('%d-%b-%Y')
+        served = _served_bhavcopy_dates(text) - {wanted}
+        if served:
+            raise ValueError(
+                "No full bhavcopy for {}: NSE served {} instead. The archive repeats the "
+                "previous trading day's file for holidays, so these rows are not this "
+                "date's data.".format(wanted, ', '.join(sorted(served)))
+            )
+        return text
 
     def full_bhavcopy_save(self, dt, dest, skip_if_present=True):
         fmt = "sec_bhavdata_full_%d%b%Ybhav.csv"
@@ -692,5 +718,4 @@ if __name__ == "__main__":
     for chunk in d.iter_content(chunk_size=1024):
         print("Received")
         print(len(chunk))
-
 
