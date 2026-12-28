@@ -23,3 +23,17 @@ def test_holidays_2026():
     assert date(2026,1,26) not in holidays(year=2026, month=12)
     # All 16 holidays from the 2026 NSE list are present
     assert len(holidays(year=2026)) == 16
+
+
+def test_holidays_2027():
+    # NSE/CMTR/78111 lists weekday holidays separately from weekends.
+    days = holidays(year=2027)
+    assert len(days) == 10
+    assert days == sorted(set(days))
+    assert all(day.weekday() < 5 for day in days)
+    assert days[0] == date(2027, 1, 26)
+    assert holidays(year=2027, month=3) == [
+        date(2027, 3, 10), date(2027, 3, 22), date(2027, 3, 26)
+    ]
+    # Diwali has a special Muhurat session but no regular session.
+    assert holidays(year=2027, month=10) == [date(2027, 10, 29)]
