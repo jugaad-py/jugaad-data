@@ -10,6 +10,50 @@ class NSEBlockedError(Exception):
     """Raised when NSE returns a non-JSON response (e.g. 403 Access Denied)."""
 
 
+def _fill_price_info(quote):
+    """Keep the documented ``priceInfo`` price fields populated on a stock quote.
+
+    NSE's NextApi quote no longer carries the price fields in ``priceInfo``:
+    ``lastPrice`` is in ``orderBook`` and the rest are in ``metaData``, so
+    ``quote['priceInfo']['lastPrice']`` - the example in the docs and in the
+    README - raises KeyError against the live API. ``metaData.closePrice`` is
+    also 0 for the whole of a trading session, which is issue #78: callers
+    asking for the close price get 0 while ``metaData.previousClose`` holds the
+    last closing price.
+
+    Copy those fields into ``priceInfo`` so the documented shape keeps working.
+    A field NSE does supply is never overwritten.
+    """
+    price = quote.get("priceInfo")
+    if not isinstance(price, dict):
+        return quote
+
+    meta = quote.get("metaData") or {}
+    book = quote.get("orderBook") or {}
+
+    for field, value in (
+        ("lastPrice", book.get("lastPrice")),
+        ("open", meta.get("open")),
+        ("dayHigh", meta.get("dayHigh")),
+        ("dayLow", meta.get("dayLow")),
+        ("previousClose", meta.get("previousClose")),
+        ("vwap", meta.get("averagePrice")),
+        ("change", meta.get("change")),
+        ("pChange", meta.get("pChange")),
+    ):
+        if value is not None and not price.get(field):
+            price[field] = value
+
+    if not price.get("close"):
+        # closePrice is the day's close, 0 until the session ends. Fall back to
+        # the previous close, which is what the field meant before the move.
+        close = meta.get("closePrice") or meta.get("previousClose")
+        if close:
+            price["close"] = close
+
+    return quote
+
+
 class NSELive:
     time_out = 5
     base_url = "https://www.nseindia.in/api"
@@ -104,7 +148,7 @@ class NSELive:
             Dict with keys: metaData, priceInfo, tradeInfo, secInfo, orderBook, lastUpdateTime
         """
         r = self._get_nextapi("getSymbolData", marketType=market_type, series=series, symbol=symbol)
-        return r["equityResponse"][0]
+        return _fill_price_info(r["equityResponse"][0])
 
     @live_cache
     def stock_quote_fno(self, symbol):
