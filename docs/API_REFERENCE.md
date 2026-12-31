@@ -364,12 +364,13 @@ Download equity bhavcopy for a date.
 
 **File format:** `cm{date}bhav.csv`
 
-#### `full_bhavcopy_save(date, path)`
+#### `full_bhavcopy_save(date, path, skip_if_present=True)`
 Download full equity bhavcopy (includes delivery data).
 
 **Parameters:**
 - `date` (datetime.date): Date to download
 - `path` (str): Directory to save CSV file
+- `skip_if_present` (bool): Reuse an existing file by default; pass `False` to download it again and replace the file.
 
 **File format:** `cm{date}bhav.csv` with delivery percentage
 
