@@ -375,8 +375,6 @@ class NSEArchives:
         fname = os.path.join(dest, dt.strftime(fmt))
         if os.path.isfile(fname) and skip_if_present:
             return fname
-        if os.path.isfile(fname):
-            return fname
         text = self.full_bhavcopy_raw(dt)
         with open(fname, 'w') as fp:
             fp.write(text)
